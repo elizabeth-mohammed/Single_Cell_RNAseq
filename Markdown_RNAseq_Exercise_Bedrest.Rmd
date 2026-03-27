@@ -1,0 +1,1240 @@
+---
+title: "RNA-seq Analysis of Muscle Biopsies to Determine Benefits of Exercise"
+output:
+  html_document:
+    df_print: paged
+  html_notebook: default
+  pdf_document: default
+---
+
+***Elizabeth Mohammed and Zannatul Monia***
+
+***ABSTRACT***
+In response to persistent decreases in physical activity, skeletal muscle undergoes changes in cellular physiology, phenotypic, and transcriptome reprogramming. Inactivity has been connected to metabolic and cardiovascular disorders, whereas exercise has been shown to improve health. RNA sequencing was employed to provide mechanistic insights into the transcriptional alterations that occur following muscle deconditioning during extended bed rest. 
+We wanted to know how this may happen, so we performed RNA sequencing studies on muscle samples from human participants in a 5-week bedrest trial with an activity intervention arm. Bed rest negatively affects the regulation of actin cytoskeleton and glycine, serine and threonine metabolism, which are important for maintaining the shape and structure of eukaryotic cells. Post exercise after bed rest has more downregulated genes related to MAPK signaling and osteoclast differentiation, suggesting exercise has a role in preventing bone breakdown. Oxidative phosphorylation, protein digestion, and ECM-Receptor interaction are closely linked to the upregulated genes in the exercise post study group. Oxidative phosphorylation is responsible for setting and maintaining metabolic homeostasis, while protein digestion and ECM-Receptor interaction regulate cell behavior. Muscles contain many ECMs, which remodel skeletal muscle with increased exercise.
+
+
+***INTRODUCTION***
+
+Skeletal muscle is highly adaptive, undergoing changes in cellular physiology and phenotype and transcriptomic reprogramming, particularly in response to prolonged reductions in physical activity. Skeletal muscle experiences a loss in mass and fiber size, muscle fibers shift toward a fast phenotype, myofibril content decreases, muscle protein synthesis decreases, and muscle protein is degraded by proteasomal and autophagy mechanisms. This inactivity and reduced physical activity have been linked to the development of metabolic and cardiovascular diseases.
+On the other hand, exercise has clear health benefits that include the cardiovascular and metabolic systems and extend to neurological outcomes such as pain relief and protection against the development of chronic pain. Despite the association between physical inactivity and the occurrence of musculoskeletal complications and systemic symptoms, knowledge of the mechanisms underlying this association is not well understood. Computational methods were developed to study pharmacological interactions between any tissue and human spinal ganglion (DRG) neurons, which play critical roles in pain signaling and tactile and thermal sensation. In the present study, RNA sequencing was used to gain mechanistic insights into transcriptional changes after muscle deconditioning in prolonged bed rest. This work presents the longest duration of human physical inactivity analyzed using RNA sequencing technology and integrates new insights into the context of possible effects on DRG neurons.
+
+***METHODS***
+
+The Institute for Movement and Environmental Medicine collected skeletal muscle biopsies. The participants were healthy, non-smoking adults aged 20 to 54 years. Subjects were randomly assigned to one of two groups: bed rest only or bed rest with physical countermeasures. For 35 days, all subjects were subjected to 6-degree head-down bed rest. For the duration of bed rest, bed rest with exercise (BREX) subjects received a physical countermeasure consisting of rowing ergometer training 6 days per week and strength training every two weeks. Before and after the 5-week bed rest, a needle muscle biopsy with an average of 300 mg of tissue was taken from the mid-abdomen of the right (pre) and left (post) vastus lateralis muscle (Krainski et al., 2014b). For our project, we chose three control samples who underwent bed rest only and three samples that underwent bed rest with exercise, resulting in 6 pre-study samples as well. FastQC was used to assess the quality of RNAseq read files (Fastq files), and read trimming was done based on Phred score and nucleotide content per base, with trimmed 50 bp reads from the 13- 72 bp positions used for downstream analysis. The trimmed data were mapped to the reference transcriptome GENCODE v27 and its underlying reference genome GRCh38 using the Galaxy STAR, retaining only uniquely mapped reads.
+Then we perform a differential expression analysis with DEseq2 among post bedrest vs post bedrest with exercise samples and also DEseq2 for Paired Samples Pre-Study vs Post-Study. Differential expression analysis is used to find differences in gene expression between a group of samples. It is often used to distinguish between multiple biological states (eg, bed rest only versus bed rest plus exercise samples). DESeq2 is a statistical method for identifying differentially expressed genes in data. DESeq2 performs an internal normalization and calculates the geometric mean for each gene across all samples. This mean is then divided by the numbers for each gene in each sample. The size factor for a sample is determined by the median of these ratios. DESeq2 takes into account the inherent unpredictability of sequencing data and corrects for it, resulting in more accurate results. Logarithmic base 2 is converted for each expression value. When comparing gene expression levels between samples using ratios, this transformation balances up- and down-regulated genes. We obtain these genes’ GO terms as well as KEGG Pathways to analyze their impact on biological processes in the body. We also cluster the genes with a dendogram and visualize each cluster in heatmap.
+
+***RESULTS***
+
+```{r}
+#Read Count files we are importing below were FastQC'd, trimmmed and aligned using RNA Star in Galaxy. RNA STAR was used instead of htcount to align with the study protocol. The Galaxy data is attached.
+
+preBR1<- read.delim("/Users/Elizabeth/Downloads/preBR1.tabular", header= FALSE)
+postBR1 <- read.delim("/Users/Elizabeth/Downloads/postBR1.tabular", header= FALSE)
+preEX1 <- read.delim("/Users/Elizabeth/Downloads/preEX1.tabular", header= FALSE)
+postEX1 <- read.delim("/Users/Elizabeth/Downloads/postEX1.tabular", header= FALSE)
+preBR2<- read.delim("/Users/Elizabeth/Downloads/preBR2.tabular", header= FALSE)
+postBR2<- read.delim("/Users/Elizabeth/Downloads/postBR2.tabular", header= FALSE)
+preEX2<- read.delim("/Users/Elizabeth/Downloads/preEX2.tabular", header= FALSE)
+postEX2<- read.delim("/Users/Elizabeth/Downloads/postEX2.tabular", header= FALSE)
+preEX3<- read.delim("/Users/Elizabeth/Downloads/preEX3.tabular", header= FALSE)
+postEX3<- read.delim("/Users/Elizabeth/Downloads/ex3post.tabular", header= FALSE)
+preBR3<- read.delim("/Users/Elizabeth/Downloads/preEX3.tabular", header= FALSE)
+postBR3<- read.delim("/Users/Elizabeth/Downloads/postBR3.tabular", header= FALSE)
+
+head(postEX3) 
+#files consists of: 
+#column 1: gene ID
+#column 2: counts for unstranded RNA-seq.
+#column 3: counts for the 1st read strand aligned with RNA
+#column 4: counts for the 2nd read strand aligned with RNA (we will use this as used by the study)
+```
+
+```{r}
+#Removing unused columns 2 and 3 and removing the 4 features at the top of the dataframes:
+preEX1<-data.frame(preEX1$V1, preEX1$V4)
+names(preEX1) <- c('GeneID', 'preEX1')
+preEX1<-preEX1[-c(1,2,3,4),]
+
+
+postEX1<-data.frame(postEX1$V1, postEX1$V4)
+names(postEX1) <- c('GeneID', 'postEX1')
+postEX1<-postEX1[-c(1,2,3,4),]
+
+preEX2<-data.frame(preEX2$V1, preEX2$V4)
+names(preEX2) <- c('GeneID', 'preEX2')
+preEX2<-preEX2[-c(1,2,3,4),]
+
+postEX2<-data.frame(postEX2$V1, postEX2$V4)
+names(postEX2) <- c('GeneID', 'postEX2')
+postEX2<-postEX2[-c(1,2,3,4),]
+
+preEX3<-data.frame(preEX3$V1, preEX3$V4)
+names(preEX3) <- c('GeneID', 'preEX3')
+preEX3<-preEX3[-c(1,2,3,4),]
+
+postEX3<-data.frame(postEX3$V1, postEX3$V4)
+names(postEX3) <- c('GeneID', 'postEX3')
+postEX3<-postEX3[-c(1,2,3,4),]
+
+
+preBR1<-data.frame(preBR1$V1, preBR1$V4)
+names(preBR1) <- c('GeneID', 'preBR1')
+preBR1<-preBR1[-c(1,2,3,4),]
+
+postBR1<-data.frame(postBR1$V1, postBR1$V4)
+names(postBR1) <- c('GeneID', 'postBR1')
+postBR1<-postBR1[-c(1,2,3,4),]
+
+preBR2<-data.frame(preBR2$V1, preBR2$V4)
+names(preBR2) <- c('GeneID', 'preBR2')
+preBR2<-preBR2[-c(1,2,3,4),]
+
+postBR2<-data.frame(postBR2$V1, postBR2$V4)
+names(postBR2) <- c('GeneID', 'postBR2')
+postBR2<-postBR2[-c(1,2,3,4),]
+
+preBR3<-data.frame(preBR3$V1, preBR3$V4)
+names(preBR3) <- c('GeneID', 'preBR3')
+preBR3<-preBR3[-c(1,2,3,4),]
+
+postBR3<-data.frame(postBR3$V1, postBR3$V4)
+names(postBR3) <- c('GeneID', 'postBR3')
+postBR3<-postBR3[-c(1,2,3,4),]
+
+head(postEX3)
+```
+
+```{r}
+
+#Combining dataframes 
+data<-cbind(preEX1,postEX1, preEX2, postEX2, preEX3, postEX3, preBR1, postBR1, preBR2, postBR2, preBR3, postBR3)
+
+
+#Reorganizing data frame to have geneIDs as rownames. Removing the ".#" in the ENSEMBL geneID to later use GO Term analysis
+
+samp2<- gsub("\\..*","",postBR3$GeneID)
+head(samp2)
+rownames(data) <- samp2
+
+head(data)
+
+```
+```{r}
+#removing the extra repeated GeneID columns using select from dplyr library
+
+library(dplyr)
+
+data <- data %>% dplyr::select(-contains("GeneID"))
+
+
+head(data)
+
+```
+
+```{r}
+#Filtering out low expressed genes. Any gene with a count < 10 will be removed
+filtdata<-data[-which(rowSums(data[sapply(data, is.numeric)]) < 10),]
+
+head(filtdata)
+
+nrow(filtdata)
+nrow(data)
+```
+```{r}
+# Showing Venn Diagram of genes from a control (BR) patient before and after their participation in the study:
+#devtools::install_github("yanlinlin82/ggvenn")
+VBR3<-as.list(filtdata[, c(11, 12)])
+
+
+library(ggvenn)
+
+ggvenn(
+  VBR3, 
+  fill_color = c("#0073C2FF", "#EFC000FF"),
+  stroke_size = 0.5, set_name_size = 4
+  )
+
+```
+```{r}
+# 40.4% of DEGs are shared in patient BR3's samples pre study and post bed rest. Post bedrest only they only #have 21.2% of DEGs compared to 38.4% pre study. This may imply many genes were down regulated during #bedrest.
+```
+
+
+```{r}
+# Showing Venn Diagram of genes from an EX patient before and after their participation in the study:
+
+VEX3<-as.list(filtdata[, c(5, 6)])
+
+
+library(ggvenn)
+
+ggvenn(
+  VEX3, 
+  fill_color = c("#0073C2FF", "#EFC000FF"),
+  stroke_size = 0.5, set_name_size = 4
+  )
+
+```
+
+
+
+```{r}
+#Adding alternate EntrezIDs instead of ENSEMBL IDs for later GO term use
+
+Enames<-rownames(filtdata)
+
+var.data<-filtdata
+
+  library(org.Hs.eg.db)
+  symbols <- mapIds(org.Hs.eg.db, keys = Enames,
+    column = c('ENTREZID'), keytype = 'ENSEMBL')
+
+  symbols <- symbols[match(rownames(var.data), names(symbols))]
+
+  symbols<-as.data.frame(symbols)
+
+  head(symbols)
+
+  var.data<- cbind(symbols, var.data)
+  var.data<- na.omit(var.data)
+ 
+var.data = var.data[!duplicated(var.data$symbols),] 
+
+head(var.data)
+
+rownames(var.data)<- var.data[,1]
+var.data<-var.data[,-1]
+head(var.data)
+nrow(var.data)
+```
+
+```{r}
+# Visualizing normalized counts as log2(counts +1) before differential expression analysis. 
+library("reshape2")
+library("tidyverse")
+
+names = var.data
+names$gene = rownames(var.data)
+data_melt = melt(names)
+
+ggplot(data_melt) +
+  geom_violin(mapping = aes(x=variable, y=log2(value +1)))
+
+```
+
+
+```{r}
+### Preforming DESeq2 on all data. We will then seperate into comparing pre experiment vs post experiment with bedrest and exerice (EX), pre experiment vs post experiment bedrest only (BR), post experiment bedrest (BR) only vs post experiment bedrest with exercise (EX)
+
+
+patientID2 = c("preEX1", "preBR1", "preEX2", "preBR2", "preEX3", "preBR3", "postBR1", "postEX1", "postBR2", "postEX2", "postBR3", "postEX3" )
+
+column_names2 = patientID2
+
+treatment = c("pre","pre","pre","pre","pre","pre","postBR","postEX", "postBR","postEX","postBR","postEX")
+
+patientID = c("EX1", "BR1", "EX2", "BR2", "EX3", "BR3", "BR1", "EX1", "BR2", "EX2", "BR3", "EX3" )
+
+coldata2 = data.frame(treatment = treatment, patientID = patientID)
+
+#Making sure treatment and patientID are in the same order:
+data1 <- var.data[, c(1, 7, 3, 9, 5, 11, 8, 2, 10, 4, 12, 6 )]
+
+
+rownames(coldata2) = column_names2
+coldata2
+
+
+#Creating DESeq2 object to to measure the effect of the each treatment on individual patients
+library(DESeq2)
+
+library(DESeq2)
+dds <- DESeqDataSetFromMatrix(countData=data1, 
+                              colData=coldata2, 
+                              design=~patientID + treatment)
+
+```
+
+
+```{r}
+dds
+```
+
+
+```{r}
+dds <- DESeq(dds)
+resultsNames(dds)
+```
+
+
+
+```{r}
+#Adding contrasts the all to compare the samples how we want. postBR vs pre data, postEX vs pre data and comparing the postEX data to the post control/BR genes
+
+
+res_postBR<-results( dds, contrast=c( "treatment", "postBR", "pre" ) )
+res_postEX<-results( dds, contrast=c( "treatment", "postEX", "pre" ) )
+res_EXvsBR<-results( dds, contrast=c( "treatment", "postEX", "postBR" ) )
+
+#Summary of results
+head((res_postBR))
+summary(res_postBR)
+
+```
+
+
+```{r}
+head((res_postEX))
+summary(res_postEX)
+```
+
+```{r}
+head((res_EXvsBR))
+summary(res_EXvsBR)
+```
+
+```{r}
+#Getting a dataframe of the normalized counts
+norm.vals = counts(dds,normalized=TRUE)
+normvalues.name = norm.vals
+normvalues.name = as.data.frame(normvalues.name)
+normvalues.name$gene = rownames(norm.vals)
+norm_melt = melt(normvalues.name)
+
+
+```
+
+
+
+```{r fig.height=7}
+#We will first look at the DEGs of the pre study samples vs the samples post BR
+#Volcano plot of DEGs
+
+library(EnhancedVolcano)
+ EnhancedVolcano(res_postBR,
+    lab = rownames(res_postBR),
+    x = 'log2FoldChange',
+    y = 'pvalue',
+    pointSize = 8.0,
+    labSize = 8.0,
+    title = 'Pre-Study vs Post-BR',)
+```
+
+
+
+```{r}
+#There are more downregulated genes and genes with more significant p-values post BR vs up regulated genes post BR
+
+# Let's apply the same p value as above (0.1) and lfc of 1 or -1 to categorize DEGs into upregulated or downregulated:
+
+interaction.up = subset(res_postBR, padj < 0.1 & log2FoldChange > 1)
+interaction.down = subset(res_postBR, padj < 0.1 & log2FoldChange < -1)
+interaction.all = rbind(interaction.up,interaction.down)
+dim(interaction.all)
+```
+
+```{r}
+head(interaction.up[order(interaction.up$padj),])
+head(interaction.down[order(interaction.down$padj),])
+
+# There are 32 upregulated genes in the post BR group vs pre experiment group
+# There are 69 downregulated genes in the post BR group vs pre experiment group
+```
+
+```{r}
+#Using plotCounts to compare counts between the pre study samples and bed rest only groups for top 6 up regulated genes in BR only group
+
+library(tidyverse)
+library(ggplot2)
+library(ggrepel)
+library(DESeq2)
+library(pheatmap)
+par(mfrow=c(2,3))
+
+
+
+#plotCounts(dds, gene="7103", intgroup="treatment", returnData=TRUE)
+plotCounts(dds, gene="9098", intgroup="treatment")
+plotCounts(dds, gene="84162", intgroup="treatment")
+plotCounts(dds, gene="84668", intgroup="treatment")
+plotCounts(dds, gene="1285", intgroup="treatment")
+plotCounts(dds, gene="1285", intgroup="treatment")
+
+```
+
+```{r}
+#The top 6 up regulated genes in the BR only group are slightly upregulated in the exercise with bedrest group as well
+
+#Normalizaing data
+norm.vals = counts(dds,normalized=TRUE)
+normvalues.name = norm.vals
+normvalues.name = as.data.frame(normvalues.name)
+normvalues.name$gene = rownames(norm.vals)
+norm_melt = melt(normvalues.name)
+```
+
+```{r}
+#View the gene cluster dendogram
+interaction.all.normvalues = norm.vals[interaction.all@rownames,]
+
+interact_sig_dist = as.dist(1 - cor(t(interaction.all.normvalues)))
+interact_sig_hclust = hclust(interact_sig_dist,
+                             method="average")
+plot(interact_sig_hclust)
+```
+
+```{r}
+#Clustering genes
+library(cluster)
+
+avg.widths = numeric()
+for ( i in 2:20) {
+  tempclust = cutree(interact_sig_hclust, k = i)
+  avg.widths[i] = mean(silhouette(tempclust, interact_sig_dist)[,"sil_width"])
+
+}
+```
+
+
+```{r}
+plot(avg.widths,xlim=c(0,20), ylim=c(0, 1))
+abline(v=2, col="green")
+abline(v=3, col="green")
+
+```
+
+
+```{r}
+#We'll cluster genes into 3 groups based on the dendrogram and plot
+interact_sig_hclust3 = cutree(interact_sig_hclust, k=3)
+head(interact_sig_hclust3)
+
+hclust2.g1= norm.vals[names(which(interact_sig_hclust3==1)),]
+hclust2.g2= norm.vals[names(which(interact_sig_hclust3==2)),]
+hclust2.g3= norm.vals[names(which(interact_sig_hclust3==3)),]
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g1, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+#heatmaps no longer generate after first heatmap
+
+
+
+
+```{r}
+#GO terms for up regulated genes post BR only
+library(GOstats)
+library(GO.db)
+library(Category)
+library(org.Hs.eg.db)
+library(graph)
+
+params=new("GOHyperGParams",geneIds=rownames(interaction.up),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+
+# The top 10 upregulated genes after bed rest involve:
+#neuromuscular junction development
+#glomerular basement membrane development
+#positive regulation of blood vessel endothelial cell proliferation involved in sprouting angiogenesis
+#muscle system process
+#synaptic transmission, cholinergic
+#positive regulation of cellular response to heat
+#positive regulation of membrane depolarization during cardiac muscle cell action potential
+#regulation of presynaptic membrane organization
+#positive regulation of presynaptic membrane organization
+#neuronal action potential
+```
+
+
+
+```{r}
+#GO analysis for downregulated genes post BedRest 
+
+params=new("GOHyperGParams",geneIds=rownames(interaction.down),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+
+
+```
+```{r}
+#The top 10 down regulated genes after bed rest are related to :
+#anatomical structure development
+#developmental process
+#multicellular organism development
+#multicellular organismal process
+#extracellular matrix organization
+#extracellular structure organization
+#external encapsulating structure organization
+#atrioventricular canal morphogenesis
+#system development
+#cardiac epithelial to mesenchymal transition
+
+```
+
+
+```{r}
+# Preparing for Kegg Pathway analysis for DEGs in the BR group compared to the prestudy samples
+
+library(pathview)
+library(gage)
+library(gageData)
+
+BRfoldchanges<- res_postBR$log2FoldChange
+names(BRfoldchanges)<-rownames(res_postBR)
+head(BRfoldchanges)
+```
+
+
+```{r}
+#getting GO sets for biological processes
+data("go.sets.hs")
+data("go.subs.hs")
+
+# Getting Biological Processes sets from GO
+gobpsetsBR <- go.sets.hs[go.subs.hs$BP]
+gobpresBR<-gage(exprs = BRfoldchanges, gsets= gobpsetsBR, same.dir=TRUE)
+```
+
+
+
+```{r}
+view(gobpresBR$greater)
+view(gobpresBR$less)
+```
+
+
+
+
+```{r}
+#Importing Kegg sets data
+data(kegg.sets.hs)
+data(sigmet.idx.hs)
+kegg.sets.hs = kegg.sets.hs[sigmet.idx.hs]
+head(kegg.sets.hs, 3)
+
+message("Greater")
+```
+
+
+
+```{r}
+# Get the results
+keggresBR = gage(BRfoldchanges, gsets=kegg.sets.hs, same.dir=TRUE)
+
+# Look at both up (greater), down (less), and statatistics.
+lapply(keggresBR, head, n=10)
+message("Greater")
+```
+
+
+```{r}
+# Get the pathways of up regulated genes post BR vs pre study
+keggrespathwaysBR = data.frame(id=rownames(keggresBR$greater), keggresBR$greater) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysBR
+```
+
+
+```{r}
+# Getting the Kegg IDs
+keggresidsBR = substr(keggrespathwaysBR, start=1, stop=8)
+keggresidsBR
+```
+
+
+```{r}
+# Define plotting function for applying later
+plot_pathwayBR = function(pid) pathview(gene.data=BRfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsBR, function(pid) pathview(gene.data=BRfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+
+```{r}
+#Printing 2 KEGG used by the upregulated genes in the post study BR group compared to pre study group
+
+#1st is pathway hsa03040 Spliceosome. After transcription, eukaryotic mRNA precursors contain protein-coding exons and noncoding introns. In the following splicing, introns are excised and exons are joined by a macromolecular complex, the spliceosome. Spliceosomes are a dynamic family of particles that assemble on the mRNA precursor and help fold it into a conformation that allows transesterification to proceed. This may be related to fatty acid breakdown to complex lipids for the skeletal muscle. Fatty acids support a large portion of the energy requirement of resting skeletal muscle (https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1665384/). In this group with 5 weeks of only bed rest, this makes sense that this would be upregulated. 
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa03040.pathview.png")
+
+#4nd is pathway hsa04120 Ubiquitin mediated proteolysis. The ubiquitin proteolytic system plays an important role in a broad array of basic cellular processes. Among these are regulation of cell cycle, modulation of the immune and inflammatory responses, control of signal transduction pathways, development and differentiation. These complex processes are controlled via specific degradation of a single or a subset of proteins. Bedrest may induce inflammatory responses in the body
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04120.pathview.png")
+
+```
+
+
+```{r}
+# doing the same for down regulated genes post bedrest compared to pre experiement samples 
+keggrespathwaysBRdown = data.frame(id=rownames(keggresBR$less), keggresBR$less) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysBRdown
+
+keggresidsBRdown = substr(keggrespathwaysBRdown, start=1, stop=8)
+keggresidsBRdown
+# Define plotting function for applying later
+plot_pathwayBRdown = function(pid) pathview(gene.data=BRfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsBRdown, function(pid) pathview(gene.data=BRfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+```{r}
+#Printing 2 KEGG used by the downregulated genes in the post study BR group
+
+#1st is pathway hsa04810 Regulation of actin cytoskeleton. In cells, actin exists in two states, the monomeric and filamentous states. Actin cytoskeleton dynamics is regulated by controlling the homeostatic balance between these two forms of actins, in response to extracellular stimuli. The actin cytoskeleton is important for maintaining the shape and structure of eukaryotic cells, as well as for such essential processes as cell migration, cell polarity, intracellular or extracellular trafficking, cell-cell interactions, and cell division.  
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04810.pathview.png")
+
+#2nd is pathway hsa00260 Glycine, serine and threonine metabolism. Serine is derived from 3-phospho-D-glycerate, an intermediate of glycolysis and glycine is derived from serine. Glycolysis may be negatively effected by bed rest- glucose isn't being broken down.
+
+
+
+```
+
+
+
+
+```{r fig.height=7}
+#We will now look at the DEGs of the post EX samples compared to the pre study samples
+library(GOstats)
+#Volcano plot of DEGs
+
+library(EnhancedVolcano)
+ EnhancedVolcano(res_postEX,
+    lab = rownames(res_postEX),
+    x = 'log2FoldChange',
+    y = 'pvalue',
+    pointSize = 8.0,
+    labSize = 8.0,
+    title = 'Pre-Study vs Post-EX',)
+```
+
+
+
+```{r}
+#There are more downregulated genes and genes with more significant p-values post EX vs up regulated genes post EX
+# Let's apply the same p value as above (0.1) and lfc of 1 or -1 to categorize DEGs into upregulated or downregulated:
+
+interaction.upEX = subset(res_postEX, padj < 0.1 & log2FoldChange > 1)
+interaction.downEX = subset(res_postEX, padj < 0.1 & log2FoldChange < -1)
+interaction.allEX = rbind(interaction.upEX,interaction.downEX)
+dim(interaction.allEX)
+```
+
+
+```{r}
+sorted.intEXup<-interaction.upEX[order(interaction.upEX$padj),]
+sorted.intEXdown<- interaction.downEX[order(interaction.downEX$padj),]
+
+sorted.intEXup
+head(sorted.intEXdown)
+# There are 11 upregulated genes in the post EX group vs pre experiment group
+# There are 40 downregulated genes in the post EX group vs pre experiment group
+```
+
+```{r}
+par(mfrow=c(2,3))
+
+plotCounts(dds, gene="5648", intgroup="treatment")
+plotCounts(dds, gene="54704", intgroup="treatment")
+plotCounts(dds, gene="246176", intgroup="treatment")
+plotCounts(dds, gene="10677", intgroup="treatment")
+plotCounts(dds, gene="56204", intgroup="treatment")
+```
+
+
+```{r}
+#View the gene cluster dendogram
+interaction.all.normvalues2 = norm.vals[interaction.allEX@rownames,]
+
+interact_sig_dist2 = as.dist(1 - cor(t(interaction.all.normvalues2)))
+interact_sig_hclust2 = hclust(interact_sig_dist2,
+                             method="average")
+plot(interact_sig_hclust2)
+```
+
+```{r}
+#Clustering genes
+library(cluster)
+avg.widths2 = numeric()
+for ( i in 2:20) {
+  tempclust2 = cutree(interact_sig_hclust2, k = i)
+  avg.widths2[i] = mean(silhouette(tempclust2, interact_sig_dist2)[,"sil_width"])
+
+}
+```
+
+
+```{r}
+plot(avg.widths2)
+abline(v=4, col="green")
+abline(v=6, col="green")
+```
+
+```{r}
+#We'll cluster genes into 5 groups based on the dendrogram and plot
+interact_sig_hclust5 = cutree(interact_sig_hclust2, k=5)
+head(interact_sig_hclust5)
+
+hclust2.g1= norm.vals[names(which(interact_sig_hclust5==1)),]
+hclust2.g2= norm.vals[names(which(interact_sig_hclust5==2)),]
+hclust2.g3= norm.vals[names(which(interact_sig_hclust5==3)),]
+hclust2.g4= norm.vals[names(which(interact_sig_hclust5==4)),]
+hclust2.g5= norm.vals[names(which(interact_sig_hclust5==5)),]
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g1, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g2, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g3, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g4, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g5, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+
+
+```{r}
+#GO terms for up regulated genes post EX only compared to the pre study samples
+library(GOstats)
+library(GO.db)
+library(Category)
+library(org.Hs.eg.db)
+library(graph)
+
+params=new("GOHyperGParams",geneIds=rownames(sorted.intEXup),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+
+```
+
+#Top 10 upregulated gene functions that are upregulated after the bedrest with exercise treatment
+regulation of diacylglycerol biosynthetic process
+intracellular transport of viral protein in host cell
+symbiont intracellular protein transport in host
+positive regulation of pyruvate dehydrogenase activity
+regulation of pyruvate dehydrogenase activity
+negative regulation of helicase activity
+cellular water homeostasis
+protein localization to microtubule plus-end
+protein localization to microtubule end
+regulation by virus of viral protein levels in host cell
+
+```{r}
+# Looking closer at the downregulated genes after bedrest with exercise treatment
+par(mfrow=c(2,3))
+
+plotCounts(dds, gene="8553", intgroup="treatment")
+plotCounts(dds, gene="84676", intgroup="treatment")
+plotCounts(dds, gene="8013", intgroup="treatment")
+plotCounts(dds, gene="28999", intgroup="treatment")
+plotCounts(dds, gene="55721", intgroup="treatment")
+
+```
+
+```{r}
+#GO terms for down regulated genes post BR only
+library(GOstats)
+library(GO.db)
+library(Category)
+library(org.Hs.eg.db)
+library(graph)
+
+params=new("GOHyperGParams",geneIds=rownames(sorted.intEXdown),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+
+```
+
+Descriptions of 10 down regulated genes post EX only
+tissue development
+positive regulation of macromolecule metabolic process
+developmental process
+positive regulation of cellular metabolic process
+muscle tissue development
+positive regulation of metabolic process
+positive regulation of cellular biosynthetic process
+positive regulation of biosynthetic process
+regulation of type B pancreatic cell proliferation
+negative regulation of nitrogen compound metabolic process
+```{r}
+# Preparing for Kegg Pathway analysis for DEGs in the EX group compared to the BR group
+
+library(pathview)
+library(gage)
+library(gageData)
+
+EXfoldchanges<- res_postEX$log2FoldChange
+names(EXfoldchanges)<-rownames(res_postEX)
+head(EXfoldchanges)
+```
+
+```{r}
+
+# Getting Biological Processes sets from GO
+gobpsetsEX <- go.sets.hs[go.subs.hs$BP]
+gobpresEX<-gage(exprs = EXfoldchanges, gsets= gobpsetsEX, same.dir=TRUE)
+```
+
+
+
+```{r}
+# Get the results
+keggresEX = gage(EXfoldchanges, gsets=kegg.sets.hs, same.dir=TRUE)
+
+# Look at both up (greater), down (less), and statatistics.
+lapply(keggresEX, head, n=10)
+message("Greater")
+```
+
+```{r}
+# Get the pathways
+keggrespathwaysEX = data.frame(id=rownames(keggresEX$greater), keggresEX$greater) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysEX
+```
+
+```{r}
+# There are many metabolic pathways upregulated in the EX group compared to the pre study samples
+# Getting the Kegg IDs
+keggresidsEX = substr(keggrespathwaysEX, start=1, stop=8)
+keggresidsEX
+```
+
+
+```{r}
+# Define plotting function for applying later
+plot_pathwayEX = function(pid) pathview(gene.data=EXfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsEX, function(pid) pathview(gene.data=EXfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+
+```{r}
+#Printing 3 KEGG used by the upregulated genes in the post study EX group compared to the pre study samples
+
+#1st is pathway hsa00280 Valine, leucine and isoleucine degradation. Oxidation of branched-chain amino acids in muscle serves two functions. The first is the generation of ATP, and the second is the synthesis of glutamine, which effluxes from the muscle. The highest rates of branched-chain amino acid oxidation occur under conditions of acidosis, in which there is a higher demand from glutamine to transfer ammonia to the kidney and to buffer the urine as ammonium ion during proton excretion (see “AA Flux” in the top menu). The degradation of isoleucine and valine provides a source of energy and a source of precursors to replenish TCA cycle intermediates (anaplerosis). 
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa00280.pathview.png")
+
+#2nd is pathway hsa00640 Propanoate metabolism. Carbohydrate metabolism
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa00640.pathview.png")
+
+
+```
+
+
+```{r}
+# doing the same for down regulated genes post bedrest/EX compared to pre study samples
+keggrespathwaysEXdown = data.frame(id=rownames(keggresEX$less), keggresEX$less) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysEXdown
+
+keggresidsEXdown = substr(keggrespathwaysEXdown, start=1, stop=8)
+keggresidsEXdown
+# Define plotting function for applying later
+plot_pathwayEXdown = function(pid) pathview(gene.data=EXfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsEXdown, function(pid) pathview(gene.data=EXfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+```{r}
+#Printing 2 KEGG used by the downregulated genes in the post study EX group compared to pre study samples
+#1st is pathway hsa04010 MAPK signaling pathway. This composes of signal transduction pathways that regulate processes such as cell proliferation, cell differentiation, and cell death in humans. MAPK signaling modules are activated by exercise in an intensity-dependent manner. Low-intensity or accustomed exercise utilizes the extracellular signal-regulated kinase (ERK) 1/2 pathway to facilitate acute increases in fatty acid (FA) uptake through CD36 and increases in FA oxidation.(9)
+
+#It is surprising this pathway is downregulated with exercise, however this may mean patients were more active before the experiment. 
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04010.pathview.png")
+
+#2nd is pathway hsa04974 for Osteoclast differentiation. Osteoclasts resorb bone. When bone is reabsorbed at a higher rate then it is formed, osteoporosis will occur. This down regulation of osteoclasts may represent exercise has a role in preventing bone breakdown.
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04974.pathview.png")
+
+
+```
+
+
+```{r fig.height=7}
+# Moving on to compare both post treatment sample results: post BR only vs post bedrest with EX
+#We will first look at the DEGs of the pre study samples vs the samples post BR
+#Volcano plot of DEGs
+
+library(EnhancedVolcano)
+ EnhancedVolcano(res_EXvsBR,
+    lab = rownames(res_EXvsBR),
+    x = 'log2FoldChange',
+    y = 'pvalue',
+    pointSize = 8.0,
+    labSize = 8.0,
+    title = 'Post-BR vs Post-EX',)
+
+```
+There are many upregulated genes in the exercise post study group 
+
+```{r}
+# Let's apply the same p value as above (0.1) and lfc of 1 or -1 to categorize DEGs into upregulated or downregulated:
+
+interaction.upPost = subset(res_EXvsBR, padj < 0.1 & log2FoldChange > 1)
+interaction.downPost = subset(res_EXvsBR, padj < 0.1 & log2FoldChange < -1)
+interaction.allPost = rbind(interaction.upPost,interaction.downPost)
+dim(interaction.allPost)
+```
+
+
+```{r}
+sorted.intPostup<-interaction.upPost[order(interaction.upPost$padj),]
+sorted.intPostdown<- interaction.downPost[order(interaction.downPost$padj),]
+
+head(sorted.intPostup)
+head(sorted.intPostdown)
+# There are 15 upregulated genes in the post BR group vs pre experiment group
+# There are 13 downregulated genes in the post BR group vs pre experiment group
+```
+
+```{r}
+
+#Plotting the top 5 upregulated genes post EX when comparing to the post BR group
+par(mfrow=c(2,3))
+
+plotCounts(dds, gene="2134", intgroup="treatment")
+plotCounts(dds, gene="284403", intgroup="treatment")
+plotCounts(dds, gene="3914", intgroup="treatment")
+plotCounts(dds, gene="3914", intgroup="treatment")
+plotCounts(dds, gene="126393", intgroup="treatment")
+
+```
+
+```{r}
+#GO terms for up regulated genes post EX compared to post BR
+library(GOstats)
+library(GO.db)
+library(Category)
+library(org.Hs.eg.db)
+library(graph)
+
+params=new("GOHyperGParams",geneIds=rownames(sorted.intPostup),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+```
+
+Process descriptions of the top 10 upregulated genes post bedrest with EX
+
+NAD metabolic process
+pyruvate metabolic process
+nucleotide metabolic process
+nucleoside phosphate metabolic process
+small molecule metabolic process
+nucleobase-containing small molecule metabolic process
+pyridine nucleotide metabolic process
+nicotinamide nucleotide metabolic process
+pyridine-containing compound metabolic process
+glycolytic process
+
+```{r}
+# Looking closer at the downregulated genes after bedrest with exercise treatment compared to the post bedrest treatment 
+par(mfrow=c(2,3))
+
+plotCounts(dds, gene="153769", intgroup="treatment")
+plotCounts(dds, gene="7832", intgroup="treatment")
+plotCounts(dds, gene="2686", intgroup="treatment")
+plotCounts(dds, gene="7071", intgroup="treatment")
+plotCounts(dds, gene="28999", intgroup="treatment")
+
+```
+
+
+```{r}
+#View the gene cluster dendogram
+interaction.all.normvalues3 = norm.vals[interaction.allPost@rownames,]
+
+interact_sig_dist3 = as.dist(1 - cor(t(interaction.all.normvalues3)))
+interact_sig_hclust3 = hclust(interact_sig_dist3,
+                             method="average")
+plot(interact_sig_hclust3)
+```
+
+```{r}
+#Clustering genes
+library(cluster)
+avg.widths3 = numeric()
+for ( i in 2:20) {
+  tempclust3 = cutree(interact_sig_hclust3, k = i)
+  avg.widths3[i] = mean(silhouette(tempclust3, interact_sig_dist3)[,"sil_width"])
+
+}
+```
+
+
+```{r}
+plot(avg.widths2)
+abline(v=4, col="green")
+```
+```{r}
+#We'll cluster genes into 4 groups based on the dendrogram and plot
+interact_sig_hclust4 = cutree(interact_sig_hclust2, k=4)
+head(interact_sig_hclust4)
+
+hclust2.g1= norm.vals[names(which(interact_sig_hclust4==1)),]
+hclust2.g2= norm.vals[names(which(interact_sig_hclust4==2)),]
+hclust2.g3= norm.vals[names(which(interact_sig_hclust4==3)),]
+hclust2.g4= norm.vals[names(which(interact_sig_hclust4==4)),]
+```
+
+```{r}
+# We can visualize each cluster in a heatmap
+library(pheatmap)
+
+pheatmap(hclust2.g1, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+pheatmap(hclust2.g2, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+pheatmap(hclust2.g3, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+```{r}
+pheatmap(hclust2.g4, 
+         scale="row", cluster_cols = T, show_rownames = T)
+```
+
+
+
+```{r}
+#GO terms for up regulated genes post EX compared to post BR only
+library(GOstats)
+library(GO.db)
+library(Category)
+library(org.Hs.eg.db)
+library(graph)
+
+params=new("GOHyperGParams",geneIds=rownames(sorted.intPostdown),annotation="org.Hs.eg",ontology="BP",pvalueCutoff=0.1,testDirection="over")
+hyperGTest(params)
+summary(hyperGTest(params))
+```
+
+#GO terms for the top 10 downregulated genes in the EX group compared to the BR group:
+negative regulation of macromolecule metabolic process
+negative regulation of metabolic process
+response to stress
+negative regulation of biological process
+negative regulation of nitrogen compound metabolic process
+positive regulation of macromolecule metabolic process
+cellular response to arsenic-containing substance
+positive regulation of metabolic process
+negative regulation of neuron apoptotic process
+regulation of extrinsic apoptotic signaling pathway
+
+```{r}
+# Preparing for Kegg Pathway analysis for DEGs in the EX group compared to the BR group
+
+library(pathview)
+library(gage)
+library(gageData)
+
+BREXfoldchanges<- res_EXvsBR$log2FoldChange
+names(BREXfoldchanges)<-rownames(res_EXvsBR)
+head(BREXfoldchanges)
+```
+
+```{r}
+#getting GO sets
+data("go.sets.hs")
+data("go.subs.hs")
+
+# Getting Biological Processes sets from GO
+gobpsetsPost <- go.sets.hs[go.subs.hs$BP]
+gobpresPost<-gage(exprs = BREXfoldchanges, gsets= gobpsetsPost, same.dir=TRUE)
+```
+
+
+
+```{r}
+view(gobpresPost$greater)
+view(gobpresPost$less)
+```
+
+
+
+```{r}
+
+library("kableExtra")
+library(gageData)
+kable(head(kegg.sets.hs$greater)) %>%
+  kable_styling() %>%
+  scroll_box(width = "1000px", height = "300px")
+```
+
+```{r}
+# Get the results
+keggresPost = gage(BREXfoldchanges, gsets=kegg.sets.hs, same.dir=TRUE)
+
+# Look at both up (greater), down (less), and statatistics.
+lapply(keggresPost, head, n=10)
+message("Greater")
+```
+
+```{r}
+# Get the pathways
+keggrespathwaysPost = data.frame(id=rownames(keggresPost$greater), keggresPost$greater) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysPost
+```
+
+```{r}
+# Getting the Kegg IDs
+keggresidsPost = substr(keggrespathwaysPost, start=1, stop=8)
+keggresidsPost
+```
+
+
+```{r}
+# Define plotting function for applying later
+plot_pathwayPost = function(pid) pathview(gene.data=BREXfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsPost, function(pid) pathview(gene.data=BREXfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+
+```{r}
+#Printing 3 KEGG used by the upregulated genes in the post study EX group
+#1st is pathway hsa00190 for Oxidative Phosphorylation, which provides most of the ATP humans use to support life and is responsible for setting and maintaining metabolic homeostasis
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa00190.png")
+
+#2nd is pathway hsa04974 for protein digestion, absorption, and transportation:
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04974.pathview.png")
+
+#3rd is pathway hsa04512 for ECM-Receptor interaction. The extracellular matrix (ECM) is a noncellular component of tissue, which biochemically and structurally supports cells. The ECM is composed of different glycoproteins such as collagens, laminins, and fibronectins. Interactions between the ECM and receptors on the cellular surface regulate cell behavior and play an important role in communications between cells, cell proliferation, adhesion, apoptosis, activation, proliferation, differentiation  and migration (Nguyen-Ngoc et al., 2012; Plotnikov et al., 2012; Schlie-Wolter et al., 2013; Lange et al., 2014). Muscles contain many ECMs, which in other studies, is shown to remodel skeletal muscle with increased exercise
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04512.pathview.png")
+```
+
+
+```{r}
+# doing the same for down regulated genes post bedrest and EX
+keggrespathwaysPostdown = data.frame(id=rownames(keggresPost$less), keggresPost$less) %>% 
+  tbl_df() %>% 
+  filter(row_number()<=5) %>% 
+  .$id %>% 
+  as.character()
+keggrespathwaysPostdown
+
+keggresidsPostdown = substr(keggrespathwaysPostdown, start=1, stop=8)
+keggresidsPostdown
+# Define plotting function for applying later
+plot_pathwayPostdown = function(pid) pathview(gene.data=BREXfoldchanges, pathway.id=pid, species="hsa", new.signature=FALSE)
+
+# plot multiple pathways (plots saved to disk and returns a throwaway list object)
+tmpPost = sapply(keggresidsPostdown, function(pid) pathview(gene.data=BREXfoldchanges, pathway.id=pid, species="hsa"))
+```
+
+```{r}
+#Printing 2 KEGG used by the downregulated genes in the post study EX group
+#1st is pathway hsa03040 for Spliceosomes. This may be related to fatty acid breakdown to complex lipids for the skeletal muscle. Fatty acids support a large portion of the energy requirement of resting skeletal muscle (11). In the exercise group, with less rest, this may be down regulated, where in the BR group it was upregulated 
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa03040.pathview.png")
+
+#2nd is pathway hsa04974 for Osteoclast differentiation. Osteoclasts resorb bone. When bone is reabsorbed at a higher rate then it is formed, osteoperosis will occur. This down regulation of osteoclasts may represent exercise has a role in preventing bone breakdown.
+
+knitr::include_graphics("/Users/Elizabeth/Transcriptomics/hsa04380.pathview.png")
+
+#3rd is pathway hsa04512 for ECM-Receptor interaction. The extracellular matrix (ECM) is a noncellular component of tissue, which biochemically and structurally supports cells. The ECM is composed of different glycoproteins such as collagens, laminins, and fibronectins. Interactions between the ECM and receptors on the cellular surface regulate cell behavior and play an important role in communications between cells, cell proliferation, adhesion, apoptosis, activation, proliferation, differentiation  and migration.(10) Muscles contain many ECMs, which in other studies, is shown to remodel skeletal muscle with increased exercise
+
+
+```
+
+
+***DISCUSSION***
+
+This study used a longer bed rest interval, and RNA sequencing provides a more complete picture of how gene expression changes during this period. The use of bulk RNA sequencing instead of a single-cell technique, which could provide additional insights into cellular phenotype, is a limitation (Stark et al., 2019). However, they decided to use a bulk RNA sequencing technique for a variety of reasons. First, the samples were taken years ago and stored at 80°C, which may have compromised the cell integrity in the samples. Second, core isolation procedures have not been refined for samples that have been frozen for years. prospective research. Finally, they reasoned that a bulk sequencing approach would provide a more complete picture of transcriptional changes, which could be useful for designing future prospective studies.
+
+Biopsies of muscle RNA sequencing show that 5 weeks of bed rest produces a significant transcriptional shift in muscle that is largely reversed by exercise. Deconditioned muscle responds primarily by down regulating gene expression. Many of the GO terms and KEGG pathways, such as for spliceosome activity, ECM-receptor interaction and many other metabolic and skeletal muscle forming processes are seen to be up regulated in the exercise group, while they are shown to be down regulated in the bed rest only group. The majority of the top 10 KEGG pathways that are down regulated in the BR group, could be cause for concern, such as Cardiac muscle contraction. All the down regulated pathways negatively impact muscle and amino acid function or protein absorption. When looking at the exercise group, the down regulated processes consisted of pathways that are known to break down bone and muscle processes used during longer periods of rest. The up regulated pathways related to metabolism regulation and homeostasis. Viewing the heatmaps, we can see the exercise group always has a differing result of DEGs from the BR group and pre study groups. Based on these results, exercise does indeed have a positive impact on gene expression and activating pathways in the body to upkeep muscle and bone mass, and regulate metabolism. 
+
+
+
+
+***References***
+
+#1. McFarland AJ, Ray PR, Bhai S, Levine BD et al. RNA sequencing on muscle biopsy from a 5-week bed rest study reveals the effect of exercise and potential interactions with dorsal root ganglion neurons. Physiol Rep 2022 Feb;10(3):e15176. PMID: 35133080 
+#2. Krainski, F. , Hastings, J. L. , Heinicke, K. , Romain, N. , Pacini, E. L. , Snell, P. G. , Wyrick, P. , Palmer, M. D. , Haller, R. G. , & Levine, B. D. (2014b). The effect of rowing ergometry and resistive exercise on skeletal muscle structure and function during bed rest. Journal of Applied Physiology, 116, 1569-1581. 10.1152/japplphysiol.00803.2013 
+#3. Krainski, F. , Hastings, J. L. , Heinicke, K. , Romain, N. , Pacini, E. L. , Snell, P. G. , Wyrick, P. , Palmer, M. D. , Haller, R. G. , & Levine, B. D. (2014a). The effect of rowing ergometry and resistive exercise on skeletal muscle structure and function during bed rest. Journal of Applied Physiology, 1985(116), 1569-1581. 10.1152/japplphysiol.00803.2013
+#4. Krainski, F. , Hastings, J. L. , Heinicke, K. , Romain, N. , Pacini, E. L. , Snell, P. G. , Wyrick, P. , Palmer, M. D. , Haller, R. G. , & Levine, B. D. (2014b). The effect of rowing ergometry and resistive exercise on skeletal muscle structure and function during bed rest. Journal of Applied Physiology, 116, 1569-1581. 10.1152/japplphysiol.00803.2013 
+#5. Stark, R. , Grzelak, M. , & Hadfield, J. (2019). RNA sequencing: The teenage years. Nature Reviews Genetics, 20, 631-656. 10.1038/s41576-019-0150-2 
+#6. https://www.r-bloggers.com/2015/12/tutorial-rna-seq-differential-expression-pathway-analysis-with-sailfish-deseq2-gage-and-pathview/
+#7. https://www.genome.jp/pathway
+#8. http://education.med.nyu.edu/mbm/aminoAcids/branchedChain.shtml#:~:text=Unlike%20most%20other%20amino%20acids,branched%2Dchain%20amino%20acids%20and 
+#9 (Nguyen-Ngoc et al., 2012; Plotnikov et al., 2012; Schlie-Wolter et al., 2013; Lange et al., 2014)
+#10. https://journals.physiology.org/doi/full/10.1152/japplphysiol.00085.2007#:~:text=MAPK%20signaling%20modules%20are%20activated,and%20increases%20in%20FA%20oxidation.
+#11. (https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1665384/)
+
+
+
+
+
+
+
+
